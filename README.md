@@ -33,3 +33,63 @@ Prefer to work on your own computer? We have your covered! Head over to the Five
 ## 🙌 Acknowledgment
 
 Special thanks to Pete Hodgson for creating [the blog](https://blog.thepete.net/blog/2023/03/02/five-minutes-to-feature-flags/) that inspired this tutorial.
+
+---
+
+## 拡張: void-ui / `06_react_api.js`（このリポジトリ）
+
+チュートリアルに加え、React（`void-ui`）と API（`06_react_api.js`）で **ターゲティング付き**のデモがあります。以下は **フラグの参照**と **UI の表示切り替え**の流れです（Mermaid）。図のソースのみは [mermaid.md](./mermaid.md) にも置いています。
+
+### フラグ参照の流れ
+
+OpenFeature のクライアントが `InMemoryProvider` 経由で `with-cows` を評価し、`X-Cow` を評価コンテキストに載せて `contextEvaluator` へ渡すまでの流れです。
+
+```mermaid
+flowchart TB
+  subgraph Request["HTTP リクエスト"]
+    H["ヘッダ X-Cow（任意）"]
+  end
+
+  subgraph Server["Express :3333"]
+    R["ルート GET /api/hello"]
+    C["評価コンテキスト\ncontext.cow = req.get('x-cow')"]
+    OF["OpenFeature.getClient()"]
+    EV["getBooleanValue('with-cows', false, context)"]
+    IMP["InMemoryProvider + FLAG_CONFIGURATION"]
+    CE["contextEvaluator(context)\nBessie → variant 'on' / それ以外 → 'off'"]
+    VAR["variants: on=true, off=false"]
+  end
+
+  H --> R
+  R --> C
+  C --> OF
+  OF --> EV
+  EV --> IMP
+  IMP --> CE
+  CE --> VAR
+  EV --> RES["評価結果 withCows: boolean"]
+  VAR --> RES
+```
+
+### UI の表示切り替えの流れ
+
+開発時は Vite（既定ポート 3000）が `/api` を Express（3333）へプロキシします。React は `fetch('/api/hello')` の結果で `withCows` と本文（プレーン or cowsay）を切り替えます。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as ブラウザ React
+  participant V as Vite dev :3000
+  participant E as Express :3333
+  participant OF as OpenFeature
+
+  U->>U: チェック「X-Cow: Bessie」ON/OFF
+  U->>V: fetch /api/hello（任意で Header X-Cow）
+  Note over V,E: server.proxy /api → 127.0.0.1:3333
+  V->>E: GET /api/hello
+  E->>OF: getBooleanValue + context
+  OF-->>E: withCows
+  E-->>V: JSON { withCows, body }
+  V-->>U: JSON
+  U->>U: withCows を表示、body を pre で描画（cowsay またはプレーン）
+```
